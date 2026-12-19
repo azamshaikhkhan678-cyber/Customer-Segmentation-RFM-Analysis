@@ -1,0 +1,46 @@
+-- Modeling > New table
+RFM =
+VAR RefDate = CALCULATE(MAX(Transactions[Invoice_Date]), ALL(Transactions)) + 1
+RETURN
+ADDCOLUMNS(
+ SUMMARIZE(Transactions, Transactions[Customer_ID]),
+ "Last Purchase Date", CALCULATE(MAX(Transactions[Invoice_Date])),
+ "Recency", DATEDIFF(CALCULATE(MAX(Transactions[Invoice_Date])), RefDate, DAY),
+ "Frequency", CALCULATE(DISTINCTCOUNT(Transactions[Invoice_No])),
+ "Monetary", CALCULATE(SUM(Transactions[Amount]))
+)
+
+-- Add each as Modeling > New column
+Recency Score =
+VAR r = RANKX(ALL(RFM), RFM[Recency],, ASC, DENSE)
+VAR n = COUNTROWS(ALL(RFM))
+RETURN MAX(1, MIN(5, 6 - ROUNDUP(DIVIDE(r*5,n),0)))
+
+Frequency Score =
+VAR r = RANKX(ALL(RFM), RFM[Frequency],, DESC, DENSE)
+VAR n = COUNTROWS(ALL(RFM))
+RETURN MAX(1, MIN(5, 6 - ROUNDUP(DIVIDE(r*5,n),0)))
+
+Monetary Score =
+VAR r = RANKX(ALL(RFM), RFM[Monetary],, DESC, DENSE)
+VAR n = COUNTROWS(ALL(RFM))
+RETURN MAX(1, MIN(5, 6 - ROUNDUP(DIVIDE(r*5,n),0)))
+
+RFM Score = RFM[Recency Score] + RFM[Frequency Score] + RFM[Monetary Score]
+
+Customer Segment =
+SWITCH(TRUE(),
+ RFM[RFM Score] >= 13, "Loyal Customer",
+ RFM[RFM Score] >= 10, "Active Customer",
+ RFM[RFM Score] >= 7, "At Risk",
+ "Lost Customer")
+
+-- Add each as Modeling > New measure
+Total Customers = DISTINCTCOUNT(RFM[Customer_ID])
+Loyal Customers = CALCULATE([Total Customers], RFM[Customer Segment] = "Loyal Customer")
+At Risk Customers = CALCULATE([Total Customers], RFM[Customer Segment] = "At Risk")
+Lost Customers = CALCULATE([Total Customers], RFM[Customer Segment] = "Lost Customer")
+Loyal Customer % = DIVIDE([Loyal Customers],[Total Customers],0)
+At Risk Customer % = DIVIDE([At Risk Customers],[Total Customers],0)
+Average Monetary Value = AVERAGE(RFM[Monetary])
+Total Customer Spend = SUM(RFM[Monetary])
